@@ -22,7 +22,7 @@ from utilities.erodible_grid import Erodible_Grid
 #==================================
 # SPECIFY RUN DURATION
 #==================================
-run_duration = 30 #[days]; ~4 months
+run_duration = 32 #[days]; ~4 months
 
 #==================================
 # PHYSICAL CONSTANTS
@@ -34,11 +34,12 @@ g=9.81     #[m/s^2]
 #==================================
 # DEFINE SITE AND RAIN GAUGE
 #==================================
-site_name = "MEL12"
+site_name = "BISH01"
 rain_gauge_list = ["RG_BISH05_mm","RG_BISH12_mm","RG_DEL0103_mm","RG_KID0105_mm",\
     "RG_KID1316_mm","RG_KID46_mm","RG_MEL05_mm","RG_MEL14_mm",\
-    "RG_NASE0104_mm","RG_NASE05i_mm","RG_NEWS1920_mm"]
-rain_gauge = rain_gauge_list[7] #MEL14
+    "RG_NASE0104_mm","RG_NASE05i_mm","RG_NEWS1920_mm", "RG_TOUT0405_mm"
+    ]
+rain_gauge = rain_gauge_list[0]
 
 #==================================
 # SPECIFY SITE PARAMETERS
@@ -53,7 +54,7 @@ porosity_f = 0.35
 #==================================
 # MODEL RUN STARTING INDEX
 #==================================
-intensity_index = 62
+intensity_index = 39
 
 #==================================
 # SET RANDOM SEED
@@ -66,9 +67,11 @@ np.random.seed(seed)
 #==================================
 #Read in actual data and index for specified rain gauge
 #and starting index
-intensity = pd.read_csv("input/WY2023_RG_daily_intensity.csv")
-intensity_run_dur = intensity[rain_gauge].iloc[intensity_index:].values
-dt_hours = pd.read_csv("input/WY2023_RG_daily_dt.csv")
+intensity_df = pd.read_csv("input/WY2022_RG_daily_intensity.csv")
+# intensity_equilib = intensity_df[rain_gauge].iloc[(intensity_index-30):intensity_index].values
+# intensity_equilib = np.max(intensity_equilib[np.nonzero(intensity_equilib)])
+intensity_run_dur = intensity_df[rain_gauge].iloc[intensity_index:].values
+dt_hours = pd.read_csv("input/WY2022_RG_daily_dt.csv")
 dt_hours_run_dur = dt_hours[rain_gauge].iloc[intensity_index:].values 
 
 # data = pd.read_csv("input/Case Low.csv")
@@ -101,7 +104,7 @@ dt_hours_run_dur = dt_hours[rain_gauge].iloc[intensity_index:].values
 #Rainfall data for equilibrium run
 #(uncomment lines 71-74; comment other rainfall data lines)
 # intensity = np.zeros(run_duration)
-# intensity[::2] = 8 #[mm/hr]; every other day has rainfall
+# intensity[:] = 32 #[mm/hr]; every other day has rainfall
 # intensity_run_dur = intensity.copy()
 # dt_hours = np.array([3 if x!=0 else 0 for x in intensity])
 # dt_hours_run_dur = dt_hours.copy()
@@ -133,7 +136,7 @@ Sb_ini = 2    # ballast depth in m
 #==================================
 # NUMBER OF TRUCK PASSES
 #==================================
-truck_num_ini = 2
+truck_num_ini = 1
 
 #==================================
 # ROUGHNESS VALUES
@@ -150,7 +153,7 @@ tau_c_03 = [0.005,0.012,0.017,0.022,0.049] #[Pa]
 tau_c_05 = [0.008,0.020,0.028,0.036,0.081] #[Pa]
 
 d50_road = d50[0]
-tau_c_road = tau_c_03[0]
+tau_c_road = tau_c_05[0]
 d95=0.019 #[m]
 
 # %% 
@@ -162,7 +165,7 @@ cell_spacing = 0.1475 # cell width or length dimension in meters
 cell_area = cell_spacing**2
 nrows = 540 # number of rows in the grid
 ncols = 65  # number of columns in the grid (NO DITCH)
-row = 16  # row to extract cross-section from
+row = 17  # row to extract cross-section from
 
 #We're using half tire width for node spacing
 center = int(np.ceil(ncols/2-1))
@@ -296,8 +299,22 @@ fa = FlowAccumulator(
 
 # mg.at_node['active__mass_fines'] = ((((rho_w*g*So**0.7*qo**0.6*n_f**1.5)/tau_c_road)**(10/9)-n_c)/(n_f-n_c))*M_c
 
-# mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]>=0 else 0.0 for i in range(len(mg.at_node['active__mass_fines']))]
-# mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]<=M_c else M_c for i in range(len(mg.at_node['active__mass_fines']))]
+# mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]>=0 \
+#     else 0.0 for i in range(len(mg.at_node['active__mass_fines']))]
+# mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]<=M_c \
+#     else M_c for i in range(len(mg.at_node['active__mass_fines']))]
+
+# DEFINE GRADIENT FAF0
+mg.at_node['Faf0'] = np.zeros(mg.number_of_nodes)
+for i in range(32):
+    mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.35, 0.75, 33)[i]
+for i in range(32, 65):
+    mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.75, 0.35, 33)[i-32]
+
+# mg.at_node['Faf0'][mg.nodes[:,np.r_[18:22,43:47]].flatten()] = 0.7
+# mg.at_node['Faf0'][mg.nodes[:,np.r_[0:18,47:65]].flatten()] = 0.5
+
+
 
 tpe = TruckPassErosion(
                     mg, 
@@ -305,12 +322,12 @@ tpe = TruckPassErosion(
                     half_width,
                     full_tire, 
                     truck_num=truck_num_ini,
-                    F_af0 = 1.0, 
+                    #F_af0 = 0.55, 
                     F_sf0 = 1, 
                     F_bc0 = 0.5, 
                     scat_loss=8e-4,
                     compression=3e-3,
-                    u_ps=2.18e-4, 
+                    u_ps=2.7e-4, 
                     porosity_c=porosity_c, 
                     porosity_f=porosity_f,
                     )
@@ -328,6 +345,52 @@ oft = OverlandFlowTransporter(
                             flow_accumulator=fa,
                             depression_finder=df
                             )
+
+#%%
+# INITIAL SURFACE PLOT
+#==================================
+#==================================
+# CREATE OUTPUT FOLDER
+#==================================
+import os
+import shutil
+
+dir = 'output/'
+if os.path.exists(dir):
+    shutil.rmtree(dir)
+os.makedirs(dir)
+
+fig = plt.figure(figsize=(12,6))
+mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
+plt.subplot(131)
+im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
+                plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = 0 days',
+                grid_units=('m','m'), cmap='tab20b', vmin=0, vmax=1.2, shrink=0.9)
+plt.xlabel('Road width (m)')
+plt.ylabel('Road length (m)')
+
+plt.subplot(132)
+im = imshow_grid(mg,'drainage_area', var_name='Drainage area', 
+                plot_name='Drainage area, t = 0 days',
+                var_units='# of nodes', grid_units=('m','m'), 
+                cmap='viridis', vmin=0, vmax=8, shrink=0.9)
+plt.xlabel('Road width (m)')
+plt.ylabel('Road length (m)')
+
+plt.subplot(133)
+im = imshow_grid(mg,'surface_water__discharge', var_name='Surface water discharge', var_units='m^3/s', 
+                plot_name='Surface water discharge,\nt = 0 days',
+                grid_units=('m','m'), cmap='Blues', vmin=0, vmax=1e-5, shrink=0.9)
+plt.xlabel('Road width (m)')
+plt.ylabel('Road length (m)')
+
+plt.tight_layout()
+plt.savefig('output/plots_0_days.png', \
+    bbox_inches='tight', dpi=300) #full road plots for Saf:Sac, dz_cum, and discharge
+plt.close()
+
+# equilib_ff = mg.at_node['fine_frac'].copy()
+# np.savetxt("equilib_ff.csv", equilib_ff, delimiter=",")
 
 #%% 
 # PER STORM INTENSITY DIST
@@ -423,18 +486,6 @@ Mb_ini_cum = mg.at_node['ballast__mass'].copy()
 active_init = mg.at_node['active__depth'][full_road].copy()
 surfacing_init = mg.at_node['surfacing__depth'][full_road].copy()
 ballast_init = mg.at_node['ballast__depth'][full_road].copy()
-
-#==================================
-# CREATE OUTPUT FOLDER
-#==================================
-import os
-import shutil
-
-dir = 'output/'
-if os.path.exists(dir):
-    shutil.rmtree(dir)
-os.makedirs(dir)
-
 #==================================
 # START MODEL LOOP
 #==================================
@@ -575,14 +626,14 @@ for i in range(0, run_duration): # daily time step
         mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
         plt.subplot(141)
         im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
-                        plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = %i days' %i,
-                        grid_units=('m','m'), cmap='Dark2', vmin=0, vmax=1.6, shrink=0.9)
+                        plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = %i days' %(i+1),
+                        grid_units=('m','m'), cmap='tab20b', vmin=0, vmax=1.2, shrink=0.9)
         plt.xlabel('Road width (m)')
         plt.ylabel('Road length (m)')
 
         plt.subplot(142)
         im = imshow_grid(mg,'drainage_area', var_name='Drainage area', 
-                        plot_name='Drainage area, t = %i days' %i,
+                        plot_name='Drainage area, t = %i days' %(i+1),
                         var_units='# of nodes', grid_units=('m','m'), 
                         cmap='viridis', vmin=0, vmax=8, shrink=0.9)
         plt.xlabel('Road width (m)')
@@ -591,20 +642,20 @@ for i in range(0, run_duration): # daily time step
         mg.add_field('dz_cum', dz_cum, at='node', units='m', clobber=True)
         plt.subplot(143)
         im = imshow_grid(mg,'dz_cum', var_name='Cumulative dz', var_units='m', 
-                        plot_name='Elevation change, t = %i days' %i,
+                        plot_name='Elevation change, t = %i days' %(i+1),
                         grid_units=('m','m'), cmap='RdBu', vmin=-0.0009, vmax=0.0009, shrink=0.9)
         plt.xlabel('Road width (m)')
         plt.ylabel('Road length (m)')
 
         plt.subplot(144)
         im = imshow_grid(mg,'surface_water__discharge', var_name='Surface water discharge', var_units='m^3/s', 
-                        plot_name='Surface water discharge,\nt = %i days' %i,
+                        plot_name='Surface water discharge,\nt = %i days' %(i+1),
                         grid_units=('m','m'), cmap='Blues', vmin=0, vmax=1e-5, shrink=0.9)
         plt.xlabel('Road width (m)')
         plt.ylabel('Road length (m)')
 
         plt.tight_layout()
-        plt.savefig('output/plots_%i_days.png' %i, \
+        plt.savefig('output/plots_%i_days.png' %(i+1), \
             bbox_inches='tight', dpi=300) #full road plots for Saf:Sac, dz_cum, and discharge
         plt.close()
 
@@ -648,11 +699,11 @@ for i in range(0, run_duration): # daily time step
         plt.xlim(4.72,9.44)
         plt.ylim(0,5.9)
 
-        fig.suptitle('Elevation change,\nt = %i days' %i)
+        fig.suptitle('Elevation change,\nt = %i days' %(i+1))
         plt.tight_layout()
         cax = plt.axes((1, 0.075, 0.075, 0.8))
         plt.colorbar(cax=cax, extend="both", label="Cumulative dz ($m$)")
-        plt.savefig('output/subplots_%i_days.png' %i, bbox_inches='tight') #zoomed in subplots for dz_cum
+        plt.savefig('output/subplots_%i_days.png' %(i+1), bbox_inches='tight') #zoomed in subplots for dz_cum
         plt.close()
 
         #==================================
@@ -660,46 +711,46 @@ for i in range(0, run_duration): # daily time step
         #==================================
         fig = plt.figure(figsize=(4,7))
         plt.subplot(321,)
-        im1 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Upper Left",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im1 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Upper Left",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(73.75,79.65)
 
         plt.subplot(323,)
-        im2 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Middle Left",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im2 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Middle Left",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(33.925,39.825)
 
         plt.subplot(325)
-        im3 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Lower Left",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im3 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Lower Left",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(0,5.9)
 
         plt.subplot(322)
-        im4 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Upper Right",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im4 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Upper Right",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(73.75,79.65)
 
         plt.subplot(324)
-        im5 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Middle Right",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im5 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Middle Right",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(33.925,39.825)
 
         plt.subplot(326)
-        im6 = imshow_grid(mg,'fine_frac', cmap='Dark2', plot_name="Lower Right",
-            vmin=0, vmax=1.6, grid_units=('m','m'), allow_colorbar=False)
+        im6 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Lower Right",
+            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(0,5.9)
 
-        fig.suptitle('$S_{af}:S_{ac}$,\nt = %i days' %i)
+        fig.suptitle('$S_{af}:S_{ac}$,\nt = %i days' %(i+1))
         plt.tight_layout()
         cax = plt.axes((1, 0.075, 0.075, 0.8))
         plt.colorbar(cax=cax, extend="max", label="Ratio of fines to coarse in active layer ($-$)")
-        plt.savefig('output/fubplots_%i_days.png' %i, bbox_inches='tight') #zoomed in subplots for Saf:Sac
+        plt.savefig('output/fubplots_%i_days.png' %(i+1), bbox_inches='tight') #zoomed in subplots for Saf:Sac
         plt.close()
 
         #==================================
@@ -742,11 +793,11 @@ for i in range(0, run_duration): # daily time step
         plt.xlim(4.72,9.44)
         plt.ylim(0,5.9)
 
-        fig.suptitle('Drainage Area,\nt = %i days' %i)
+        fig.suptitle('Drainage Area,\nt = %i days' %(i+1))
         plt.tight_layout()
         cax = plt.axes((1, 0.075, 0.075, 0.8))
         plt.colorbar(cax=cax, extend="max", label="Drainage Area (# of nodes)")
-        plt.savefig('output/hubplots_%i_days.png' %i, bbox_inches='tight') #zoomed in subplots for drainage area
+        plt.savefig('output/hubplots_%i_days.png' %(i+1), bbox_inches='tight') #zoomed in subplots for drainage area
         plt.close()
 
         #Append manning's n vectors
@@ -774,6 +825,9 @@ for i in range(0, run_duration): # daily time step
         Mb[i] = np.sum(mg.at_node['ballast__mass'])
         Mbf[i] = np.sum(mg.at_node['ballast__mass_fines'])
         Mbc[i] = np.sum(mg.at_node['ballast__mass_coarse'])
+
+post_run_ff = mg.at_node['fine_frac'].copy()
+np.savetxt("post_run_ff.csv", post_run_ff, delimiter=",")
 
 wall_time = time.time() - start
 print("Wall time for run:", wall_time, "s")
@@ -1079,9 +1133,9 @@ t = np.array(oft._t_plot).cumsum()/86400
 Maf_atnode = np.array(oft._Maf_plot)
 
 cmap=plt.get_cmap('viridis')
-norm = plt.Normalize(26, 28)
-for x in range(26, 28):
-    plt.plot(t, Maf_atnode[:,x], label=x, color=cmap(norm(x)))
+norm = plt.Normalize(22, 43)
+for x in range(22, 43):
+    plt.plot(t, Maf_atnode[:,x], '-*', label=x, color=cmap(norm(x)))
     plt.xlabel("Duration (days)")
     plt.ylabel("$M_{af}:M_{ac}$ at given node")
     plt.title(r'row=%i' %row)
@@ -1139,3 +1193,4 @@ display(Image(filename=os.path.join(PROJECT_ROOT, "plots.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots_h.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots_f.gif")))
+# %%
