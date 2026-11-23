@@ -57,8 +57,8 @@ rain_gauge_list = [
     # RG_BISH05_mm,RG_BISH12_mm,RG_DEL0103_mm,RG_KID0105_mm,RG_KID1316_mm,
     # RG_KID46_mm,RG_MEL05_mm,RG_MEL14_mm,RG_NASE0104_mm,RG_NEWS1920_mm,RG_TOUT0405_mm
 ]
-rg_index = 6
-rain_gauge = rain_gauge_list[rg_index]
+rg_index = 7
+rain_gauge = rain_gauge_list[rg_index-1]
 
 # ------ site parameters (read once, not per run) ------
 parameters = pd.read_csv(os.path.join(PROJECT_ROOT, "input/parameters_WY2024.csv"))
@@ -249,7 +249,7 @@ def run_realization(seed, run_duration=run_duration_default,
     # rng_scat_loss = np.random.default_rng(seed)
 
     # S = rng_slope.uniform(low=0.02, high=0.13)  # random slope for this realization
-    # u_ps = rng_u_ps.uniform(low=1.5e-4, high=3.0e-4)  # random u_ps for this realization
+    # u_ps = rng_u_ps.uniform(low=1.5e-5, high=1.5e-3)  # random u_ps for this realization
     # compression = rng_compression.uniform(low=7e-4, high=7.0e-3)  # random compression for this realization
     # scat_loss = rng_scat_loss.uniform(low=8e-4, high=8.0e-3)  # random scat_loss for this realization
     
@@ -446,8 +446,19 @@ def run_realization(seed, run_duration=run_duration_default,
         mg,
         surface='topographic__elevation',
         flow_director="FlowDirectorD8",
-        runoff_rate=intensity_run_dur[0] * 2.77778e-7,
+        runoff_rate=intensity_run_dur[0] * 2.77778e-7 #16*2.77778e-7,
     )
+
+    # fa.accumulate_flow()
+    # q = mg.at_node['surface_water__discharge']
+    # qo = (mg.at_node['surface_water__discharge']/mg.dx)
+    # So = mg.at_node["topographic__steepest_slope"]
+    # M_c = porosity_c*d95*(1-porosity_f)*rho_s*mg.dx*mg.dy
+
+    # mg.at_node['active__mass_fines'] = ((((rho_w*g*So**0.7*qo**0.6*n_f**1.5)/tau_c_road)**(10/9)-n_c)/(n_f-n_c))*M_c
+
+    # mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]>=0 else 0.0 for i in range(len(mg.at_node['active__mass_fines']))]
+    # mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]<=M_c else M_c for i in range(len(mg.at_node['active__mass_fines']))]
 
     tpe = TruckPassErosion(
         mg, center, half_width, full_tire,
@@ -823,6 +834,7 @@ def run_realization(seed, run_duration=run_duration_default,
         "compression": compression,
         "intensity_run_dur": np.array(intensity_arr),
         "dt": np.array(dt_arr),
+        "total_rainfall": np.sum(np.multiply(intensity_arr, dt_arr)*24),  #mm
         "wall_time": wall_time,
         "fine_sediment_pumped_kg": mg.at_node['sediment__pumped'].sum(),
         "fine_sediment_scattered_kg": mg.at_node['sediment__scattered'].sum(),
