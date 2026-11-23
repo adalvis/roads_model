@@ -47,18 +47,20 @@ if __name__ == "__main__":
  
     if RUN_SINGLE_PARAM_SWEEP:
 
-        SWEEP_PARAM = "truck_num_ini"  # the run_realization() keyword argument to vary
+        SWEEP_PARAM = "u_ps"  # the run_realization() keyword argument to vary
         #may or may not have to update code with type as int (truck_num for example)
         
-        SWEEP_VALUES = [1,2,3,4,5,6,7,8,9,10,20,30,50]
+        # SWEEP_VALUES = [1,2,3,4,5,6,7,8,9,10,20,30,50] #truck_num_ini sweep
+        # SWEEP_VALUES = np.arange(1, 12, 1) #rg_index sweep
+        SWEEP_VALUES = np.linspace(2.5e-6, 2.5e-3, 15) #[2.5e-6, 7.5e-6, 2.5e-5, 7.5e-5, 2.5e-4]  #u_ps sweep
         #SWEEP_VALUES = [2e-7, 7e-7, 2e-6, 7e-6, 2e-5, 7e-5, 2e-4, 7e-4]
         #SWEEP_VALUES = [1e-4, 1e-3, 1e-2]  # the values to test it at
         #PARAM_OVERRIDES = {"F_af0": 0.85}
         #PARAM_OVERRIDES = {"F_af0": 0.25}
         #PARAM_OVERRIDES = {"u_ps": 0}
-        PARAM_OVERRIDES = {"scat_loss": 8e-4, "S": 0.05, "u_ps":2.18e-4, "compression": 3e-3}
+        # PARAM_OVERRIDES = {"scat_loss": 5.4e-3, "S": 0.0901, "u_ps":1e-3, "compression": 4.7e-3}
         #PARAM_OVERRIDES = {"scat_loss": 8e-5}
-        # PARAM_OVERRIDES = {}  # any other run_realization() kwargs to hold constant across the sweep
+        PARAM_OVERRIDES = {}  # any other run_realization() kwargs to hold constant across the sweep
 
         PARAM_SWEEP = [
          {"name": f"{SWEEP_PARAM}={v:g}", SWEEP_PARAM: v, **PARAM_OVERRIDES}
@@ -94,6 +96,11 @@ if __name__ == "__main__":
                 )
                 runs.append(res)
                 print(f"  Realization {i+1}/{N_REALIZATIONS_PER_SETTING}: duration = {res['wall_time']:.2f} sec")
+                # print(f"  Realization {i+1}/{N_REALIZATIONS_PER_SETTING}: S = {res['S']:.4f}")
+                # print(f"  Realization {i+1}/{N_REALIZATIONS_PER_SETTING}: u_ps = {res['u_ps']:.4f}")
+                # print(f"  Realization {i+1}/{N_REALIZATIONS_PER_SETTING}: compression = {res['compression']:.4f}")
+                # print(f"  Realization {i+1}/{N_REALIZATIONS_PER_SETTING}: scat_loss = {res['scat_loss']:.4f}")
+
             sweep_results[name] = runs
 
         # ------ compare total_road_mass across parameter settings ------
@@ -111,10 +118,15 @@ if __name__ == "__main__":
             for name in sweep_labels
         ]
 
+        sweep_rainfall = [np.array([
+                r['total_rainfall'] for r in sweep_results[name]])
+                for name in sweep_labels
+            ]
+
         print(f"\n--- Parameter sweep summary ({N_REALIZATIONS_PER_SETTING} realizations each) ---")
-        print(f"{'Setting':<28}{'Mean total mass':>16}{'Std':>10}{'Mean cutslope mass':>20}{'Std':>10}")
-        for name, arr, arr_cut in zip(sweep_labels, sweep_road_mass, sweep_cutslope_mass):
-            print(f"{name:<28}{arr.mean():>16.2f}{arr.std():>10.2f}{arr_cut.mean():>20.2f}{arr_cut.std():>10.2f}")
+        print(f"{'Setting':<28}{'Rainfall (mm)':<16}{'Mean total mass':>16}{'Std':>10}{'Mean cutslope mass':>20}{'Std':>10}")
+        for name, rain, arr, arr_cut in zip(sweep_labels, sweep_rainfall, sweep_road_mass, sweep_cutslope_mass):
+            print(f"{name:<28}{rain.mean():<16.2f}{arr.mean():>16.2f}{arr.std():>10.2f}{arr_cut.mean():>20.2f}{arr_cut.std():>10.2f}")
 
     # boxplot: distribution of total_road_mass under each parameter setting
         fig, ax = plt.subplots(figsize=(10, 5))
@@ -181,6 +193,7 @@ if __name__ == "__main__":
     # sediment output change as the parameter changes?"
         if all(SWEEP_PARAM in params for params in PARAM_SWEEP):
             sweep_param_values = [params[SWEEP_PARAM] for params in PARAM_SWEEP]
+            # sweep_param_values = [sweep_rainfall[i].mean() for i, name in enumerate(sweep_labels)] #Use this for rainfall sweep
             fig, ax = plt.subplots(figsize=(8, 6))
             for seed_idx in range(N_REALIZATIONS_PER_SETTING):
                 mass_by_setting = [
