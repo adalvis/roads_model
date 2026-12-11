@@ -160,7 +160,7 @@ def run_realization(seed, run_duration=run_duration_default,
                      truck_num_ini=truck_num_ini, S=S, u_ps=2.18e-4, u_pb=2.3e-6,
                      F_af0=0.50, F_sf0=1, F_bc0=0.5, scat_loss=8e-4, compression=3e-3,
                      tau_c_road=tau_c_road, n_c=n_c, n_f=n_f, d50_road=d50_road,
-                     rain_zero_prob=0.6, rain_lam=7, rain_duration_mean=8, rg_index=rg_index,
+                     rain_zero_prob=0.6, rain_lam=7, rain_duration_mean=8, rg_index=rg_index, phi_limit=0.28,
                      historical_csv_path_intensity="/home/adalvis/github/roads_model/input/WY2023_RG_daily_intensity.csv",
                      historical_csv_path_dt="/home/adalvis/github/roads_model/input/WY2023_RG_daily_dt.csv"):
     """
@@ -449,16 +449,12 @@ def run_realization(seed, run_duration=run_duration_default,
         runoff_rate=intensity_run_dur[0] * 2.77778e-7 #16*2.77778e-7,
     )
 
-    # fa.accumulate_flow()
-    # q = mg.at_node['surface_water__discharge']
-    # qo = (mg.at_node['surface_water__discharge']/mg.dx)
-    # So = mg.at_node["topographic__steepest_slope"]
-    # M_c = porosity_c*d95*(1-porosity_f)*rho_s*mg.dx*mg.dy
-
-    # mg.at_node['active__mass_fines'] = ((((rho_w*g*So**0.7*qo**0.6*n_f**1.5)/tau_c_road)**(10/9)-n_c)/(n_f-n_c))*M_c
-
-    # mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]>=0 else 0.0 for i in range(len(mg.at_node['active__mass_fines']))]
-    # mg.at_node['active__mass_fines'] = [mg.at_node['active__mass_fines'][i] if mg.at_node['active__mass_fines'][i]<=M_c else M_c for i in range(len(mg.at_node['active__mass_fines']))]
+    # DEFINE GRADIENT FAF0
+    mg.at_node['Faf0'] = np.zeros(mg.number_of_nodes)
+    for i in range(32):
+        mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.35, 0.75, 33)[i]
+    for i in range(32, 65):
+        mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.75, 0.35, 33)[i-32]
 
     tpe = TruckPassErosion(
         mg, center, half_width, full_tire,
@@ -466,6 +462,8 @@ def run_realization(seed, run_duration=run_duration_default,
         F_af0=F_af0, F_sf0=F_sf0, F_bc0=F_bc0,
         scat_loss=scat_loss, compression=compression,
         porosity_c=porosity_c, porosity_f=porosity_f,
+        phi_limit=0.28, long_var="all", long_var_amp=0.05,
+        long_var_harmonics=(4, 5), long_var_phases=(0.0, 0.0),
     )
 
     oft = OverlandFlowTransporter(
@@ -585,10 +583,10 @@ def run_realization(seed, run_duration=run_duration_default,
                 df.map_depressions()
                 oft.run_one_step(dt_frac)
 
-                mass_ditch_rut_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0, 0:33]]).sum() * dt_frac * 86400
+                mass_ditch_rut_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0, 0:center]]).sum() * dt_frac * 86400
                 mass_ditch_inflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[1:, 0]]).sum() * dt_frac * 86400
-                mass_fillslope_inflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[1:, 63]]).sum() * dt_frac * 86400
-                mass_fillslope_rut_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0, 33:64]]).sum() * dt_frac * 86400
+                mass_fillslope_inflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[1:, -1]]).sum() * dt_frac * 86400
+                mass_fillslope_rut_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0, center:-1]]).sum() * dt_frac * 86400
 
                 mass_ditch_rut_outflow[i] += mass_ditch_rut_outflow_i
                 mass_ditch_inflow[i] += mass_ditch_inflow_i
@@ -631,8 +629,8 @@ def run_realization(seed, run_duration=run_duration_default,
                               at='node', units='m-', clobber=True)
                 plt.subplot(131)
                 imshow_grid(mg, 'fine_frac', var_name='Faf', var_units='-',
-                            plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = %i days' % i,
-                            grid_units=('m', 'm'), cmap='Dark2', vmin=0, vmax=1.6, shrink=0.9)
+                            plot_name='Fine fraction in\nactive layer, t = %i days' % i,
+                            grid_units=('m', 'm'), cmap='tab20b', vmin=0.2, vmax=1.2, shrink=0.9)
                 plt.xlabel('Road width (m)')
                 plt.ylabel('Road length (m)')
 
@@ -692,30 +690,30 @@ def run_realization(seed, run_duration=run_duration_default,
 
                 fig = plt.figure(figsize=(4, 7))
                 plt.subplot(321)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Upper Left",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Upper Left",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(0, 4.72); plt.ylim(73.75, 79.65)
                 plt.subplot(323)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Middle Left",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Middle Left",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(0, 4.72); plt.ylim(33.925, 39.825)
                 plt.subplot(325)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Lower Left",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Lower Left",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(0, 4.72); plt.ylim(0, 5.9)
                 plt.subplot(322)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Upper Right",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Upper Right",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(4.72, 9.44); plt.ylim(73.75, 79.65)
                 plt.subplot(324)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Middle Right",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Middle Right",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(4.72, 9.44); plt.ylim(33.925, 39.825)
                 plt.subplot(326)
-                imshow_grid(mg, 'fine_frac', cmap='Dark2', plot_name="Lower Right",
-                            vmin=0, vmax=1.6, grid_units=('m', 'm'), allow_colorbar=False)
+                imshow_grid(mg, 'fine_frac', cmap='tab20b', plot_name="Lower Right",
+                            vmin=0.2, vmax=1.2, grid_units=('m', 'm'), allow_colorbar=False)
                 plt.xlim(4.72, 9.44); plt.ylim(0, 5.9)
-                fig.suptitle('$S_{af}:S_{ac}$,\nt = %i days' % i)
+                fig.suptitle('Fine fraction,\nt = %i days' % i)
                 plt.tight_layout()
                 cax = plt.axes((1, 0.075, 0.075, 0.8))
                 plt.colorbar(cax=cax, extend="max", label="Ratio of fines to coarse in active layer ($-$)")
