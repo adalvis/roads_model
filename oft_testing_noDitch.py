@@ -136,7 +136,7 @@ Sb_ini = 2    # ballast depth in m
 #==================================
 # NUMBER OF TRUCK PASSES
 #==================================
-truck_num_ini = 1
+truck_num_ini = 2
 
 #==================================
 # ROUGHNESS VALUES
@@ -330,6 +330,8 @@ tpe = TruckPassErosion(
                     u_ps=2.7e-4, 
                     porosity_c=porosity_c, 
                     porosity_f=porosity_f,
+                    phi_limit=0.28, long_var="all", long_var_amp=0.05,
+                    long_var_harmonics=(4, 5), long_var_phases=(0.0, 0.0),
                     )
 
 oft = OverlandFlowTransporter(
@@ -364,8 +366,8 @@ fig = plt.figure(figsize=(12,6))
 mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
 plt.subplot(131)
 im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
-                plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = 0 days',
-                grid_units=('m','m'), cmap='tab20b', vmin=0, vmax=1.2, shrink=0.9)
+                plot_name='Fine fraction in\nactive layer, t = 0 days',
+                grid_units=('m','m'), cmap='tab20b', vmin=0.2, vmax=1.2, shrink=0.9)
 plt.xlabel('Road width (m)')
 plt.ylabel('Road length (m)')
 
@@ -626,8 +628,8 @@ for i in range(0, run_duration): # daily time step
         mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
         plt.subplot(141)
         im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
-                        plot_name='$S_{af}:S_{ac}$ in\nactive layer, t = %i days' %(i+1),
-                        grid_units=('m','m'), cmap='tab20b', vmin=0, vmax=1.2, shrink=0.9)
+                        plot_name='Fine fraction in\nactive layer, t = %i days' %(i+1),
+                        grid_units=('m','m'), cmap='tab20b', vmin=0.2, vmax=1.2, shrink=0.9)
         plt.xlabel('Road width (m)')
         plt.ylabel('Road length (m)')
 
@@ -712,41 +714,41 @@ for i in range(0, run_duration): # daily time step
         fig = plt.figure(figsize=(4,7))
         plt.subplot(321,)
         im1 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Upper Left",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(73.75,79.65)
 
         plt.subplot(323,)
         im2 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Middle Left",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(33.925,39.825)
 
         plt.subplot(325)
         im3 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Lower Left",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(0,4.72)
         plt.ylim(0,5.9)
 
         plt.subplot(322)
         im4 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Upper Right",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(73.75,79.65)
 
         plt.subplot(324)
         im5 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Middle Right",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(33.925,39.825)
 
         plt.subplot(326)
         im6 = imshow_grid(mg,'fine_frac', cmap='tab20b', plot_name="Lower Right",
-            vmin=0, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
+            vmin=0.2, vmax=1.2, grid_units=('m','m'), allow_colorbar=False)
         plt.xlim(4.72,9.44)
         plt.ylim(0,5.9)
 
-        fig.suptitle('$S_{af}:S_{ac}$,\nt = %i days' %(i+1))
+        fig.suptitle('Fine fraction,\nt = %i days' %(i+1))
         plt.tight_layout()
         cax = plt.axes((1, 0.075, 0.075, 0.8))
         plt.colorbar(cax=cax, extend="max", label="Ratio of fines to coarse in active layer ($-$)")
