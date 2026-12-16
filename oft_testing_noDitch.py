@@ -152,8 +152,8 @@ tau_c_julien = [0.071, 0.088, 0.106, 0.146] #[Pa]
 tau_c_03 = [0.005,0.012,0.017,0.022,0.049] #[Pa]
 tau_c_05 = [0.008,0.020,0.028,0.036,0.081] #[Pa]
 
-d50_road = d50[0]
-tau_c_road = tau_c_05[0]
+d50_road = d50[4]
+tau_c_road = tau_c_julien[3]
 d95=0.019 #[m]
 
 # %% 
@@ -311,11 +311,6 @@ for i in range(32):
 for i in range(32, 65):
     mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.75, 0.35, 33)[i-32]
 
-# mg.at_node['Faf0'][mg.nodes[:,np.r_[18:22,43:47]].flatten()] = 0.7
-# mg.at_node['Faf0'][mg.nodes[:,np.r_[0:18,47:65]].flatten()] = 0.5
-
-
-
 tpe = TruckPassErosion(
                     mg, 
                     center, 
@@ -390,9 +385,6 @@ plt.tight_layout()
 plt.savefig('output/plots_0_days.png', \
     bbox_inches='tight', dpi=300) #full road plots for Saf:Sac, dz_cum, and discharge
 plt.close()
-
-# equilib_ff = mg.at_node['fine_frac'].copy()
-# np.savetxt("equilib_ff.csv", equilib_ff, delimiter=",")
 
 #%% 
 # PER STORM INTENSITY DIST
@@ -557,8 +549,8 @@ for i in range(0, run_duration): # daily time step
         Mbf[i] = np.sum(mg.at_node['ballast__mass_fines'])
         Mbc[i] = np.sum(mg.at_node['ballast__mass_coarse'])
         
-        oft._Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
-        oft._t_plot.append(86400)
+        oft.Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
+        oft.t_plot.append(86400)
     #==================================
     # RAINFALL
     #==================================
@@ -618,8 +610,8 @@ for i in range(0, run_duration): # daily time step
         dz_cum = z-z_ini_cum # calculate cumulative elevation change
         dz_arr_cum.append(sum(dz_cum[full_road.flatten()])) 
 
-        oft._Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
-        oft._t_plot.append((1-dt_day)*86400)
+        oft.Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
+        oft.t_plot.append((1-dt_day)*86400)
 
         #==================================
         # FIGURES FOR GIF CREATION - 1ST GIF
@@ -827,9 +819,6 @@ for i in range(0, run_duration): # daily time step
         Mb[i] = np.sum(mg.at_node['ballast__mass'])
         Mbf[i] = np.sum(mg.at_node['ballast__mass_fines'])
         Mbc[i] = np.sum(mg.at_node['ballast__mass_coarse'])
-
-post_run_ff = mg.at_node['fine_frac'].copy()
-np.savetxt("post_run_ff.csv", post_run_ff, delimiter=",")
 
 wall_time = time.time() - start
 print("Wall time for run:", wall_time, "s")
@@ -1131,8 +1120,8 @@ plt.show()
 #%% 
 # NODE TRACKING PLOT
 #==================================  
-t = np.array(oft._t_plot).cumsum()/86400
-Maf_atnode = np.array(oft._Maf_plot)
+t = np.array(oft.t_plot).cumsum()/86400
+Maf_atnode = np.array(oft.Maf_plot)
 
 cmap=plt.get_cmap('viridis')
 norm = plt.Normalize(22, 43)

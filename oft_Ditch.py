@@ -21,7 +21,7 @@ from utilities.erodible_grid import Erodible_Grid
 #==================================
 # SPECIFY RUN DURATION
 #==================================
-run_duration = 30 #[days]; ~4 months
+run_duration = 37 #[days]; ~4 months
 
 #==================================
 # PHYSICAL CONSTANTS
@@ -49,17 +49,10 @@ S = 0.05
 porosity_c = 0.35
 porosity_f = 0.35
 
-#Define ditch specific parameters
-ditch_n = 0.05       #update
-ditch_grain_n = 0.05       #update
-ditch_tau_c = 2.88       #update
-ditch_d50 = 0.001       #update
-ditch_slope = S         #update
-
 #==================================
 # MODEL RUN STARTING INDEX
 #==================================
-intensity_index = 64
+intensity_index = 40
 
 #==================================
 # SET RANDOM SEED
@@ -117,7 +110,7 @@ Sb_ini = 2    # ballast depth in m
 #==================================
 # NUMBER OF TRUCK PASSES
 #==================================
-truck_num_ini = 50
+truck_num_ini = 2
 
 #==================================
 # ROUGHNESS VALUES
@@ -128,14 +121,22 @@ n_f = 0.015
 #==================================
 # DEFINE D50, D95, AND TAU_C
 #==================================
-d50 = [0.00001,0.000025,0.000035,0.000045, 0.0001] #[m] 
-tau_c_julien = [0.071, 0.088, 0.106, 0.146] #[Pa]
-tau_c_03 = [0.005,0.012,0.017,0.022,0.049] #[Pa]
-tau_c_05 = [0.008,0.020,0.028,0.036,0.081] #[Pa]
+d50 = [0.00001,0.000025,0.000035,0.000045, 0.0001, 0.001] #[m] 
+tau_c_julien = [0.029, 0.071, 0.088, 0.106, 0.146, 0.567] #[Pa]
+tau_c_03 = [0.005,0.012,0.017,0.022,0.049, 0.486] #[Pa]
+tau_c_05 = [0.008,0.020,0.028,0.036,0.081, 0.809] #[Pa]
 
-d50_road = d50[0]
-tau_c_road = tau_c_05[0]
+d50_road = d50[4]
+tau_c_road = tau_c_julien[4]
 d95=0.019 #[m]
+
+#Define ditch specific parameters
+ditch_n = 0.05       #update
+ditch_grain_n = 0.05       #update
+d50_ditch=d50[5]
+tau_c_ditch=tau_c_julien[5]
+ditch_slope = S         #update
+
 
 # %% 
 # CREATE GRID; ADD FIELDS; ADD RANDOM NOISE
@@ -160,7 +161,9 @@ eg = Erodible_Grid(nrows=nrows, ncols=ncols,\
 mg, z, road_flag, n = eg() 
 
 noise_amplitude=0.005
-road = road_flag==1
+road = np.where(road_flag==1)[0]
+ditch = np.where(road_flag==0)[0]
+
 
 random=np.random.rand(
     len(z[road])
@@ -253,8 +256,8 @@ mass_ditch_rut_outflow = np.zeros(run_duration)
 total_road_mass = np.zeros(run_duration)
 road_mass_change_oft = np.zeros(run_duration)
 
-# ditch line (lumped channel) outputs, one value per day
-mass_ditch_capacity = np.zeros(run_duration)   # kg/day the ditch could carry
+# ditch line outputs, one value per day
+mass_ditch_outflow = np.zeros(run_duration)   # kg/day the ditch could carry
 ditch_discharge_max = np.zeros(run_duration)   # largest ditch discharge during the day [m^3/s]
 ditch_shear_max = np.zeros(run_duration)       # largest ditch shear stress during the day [Pa]
 
@@ -343,14 +346,11 @@ fa = FlowAccumulator(
 #     else M_c for i in range(len(mg.at_node['active__mass_fines']))]
 
 # DEFINE GRADIENT FAF0
-mg.at_node['Faf0'] = np.zeros(mg.number_of_nodes)
+mg.at_node['Faf0'] = np.ones(mg.number_of_nodes)
 for i in range(9, center):
     mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.35, 0.75, 33)[i-9]
 for i in range(center, 73):
     mg.at_node['Faf0'][mg.nodes[:,i].flatten()] = np.linspace(0.75, 0.35, 33)[i-32-9]
-
-# mg.at_node['Faf0'][mg.nodes[:,np.r_[18:22,43:47]].flatten()] = 0.7
-# mg.at_node['Faf0'][mg.nodes[:,np.r_[0:18,47:65]].flatten()] = 0.5
 
 tpe = TruckPassErosion(
                     mg, 
@@ -375,10 +375,14 @@ oft = OverlandFlowTransporter(
                             porosity_f=porosity_f, 
                             porosity_c=porosity_c, 
                             d50=d50_road, 
+                            d50_ditch=d50_ditch,
                             longitudinal_slope=S, 
                             tau_c=tau_c_road, 
+                            tau_c_ditch=tau_c_ditch,
                             n_c=n_c, 
                             n_f=n_f,
+                            n_t_ditch=ditch_n,
+                            n_f_ditch=ditch_grain_n,
                             row=row,
                             flow_accumulator=fa,
                             depression_finder=df
@@ -399,7 +403,8 @@ if os.path.exists(dir):
 os.makedirs(dir)
 
 fig = plt.figure(figsize=(12,6))
-mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
+fine_frac = [mg.at_node['active__depth_fines'][i]/mg.at_node['active__depth_coarse'][i] if mg.at_node['active__depth_coarse'][i] > 0 else 1 for i in range(len(mg.at_node['active__depth_coarse']))]
+mg.add_field('fine_frac', fine_frac, at='node', units='m-', clobber=True)
 plt.subplot(131)
 im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
                 plot_name='Fine fraction in\nactive layer, t = 0 days',
@@ -427,8 +432,6 @@ plt.savefig('output/plots_0_days.png', \
     bbox_inches='tight', dpi=300) #full road plots for Saf:Sac, dz_cum, and discharge
 plt.close()
 
-# equilib_ff = mg.at_node['fine_frac'].copy()
-# np.savetxt("equilib_ff.csv", equilib_ff, delimiter=",")
 #%% 
 # PER STORM INTENSITY DIST
 #==================================
@@ -529,8 +532,8 @@ for i in range(0, run_duration): # daily time step
         Mbf[i] = np.sum(mg.at_node['ballast__mass_fines'])
         Mbc[i] = np.sum(mg.at_node['ballast__mass_coarse'])
         
-        oft._Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
-        oft._t_plot.append(86400)
+        oft.Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, 9:]]/mg.at_node['active__mass_coarse'][mg.nodes[row, 9:]])
+        oft.t_plot.append(86400)
 
     #==================================
     # RAINFALL
@@ -560,21 +563,23 @@ for i in range(0, run_duration): # daily time step
             mass_ditch_inflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[1:,ditch_cols-1]]).sum()*dt_frac*86400
             mass_fillslope_inflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[1:,(ncols-1)]]).sum()*dt_frac*86400
             mass_fillslope_rut_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0,(center+1):ncols]]).sum()*dt_frac*86400
+            mass_ditch_outflow_i = (mg.at_node["sediment__mass_influx"][mg.nodes[0,0:ditch_cols+1]]).sum()*dt_frac*86400
 
             mass_ditch_rut_outflow[i] += mass_ditch_rut_outflow_i
             mass_ditch_inflow[i] += mass_ditch_inflow_i
             mass_fillslope_inflow[i] += mass_fillslope_inflow_i
             mass_fillslope_rut_outflow[i] += mass_fillslope_rut_outflow_i
+            mass_ditch_outflow[i] += mass_ditch_outflow_i
 
-            #==========Calculate channelized (ditch line) flow transport==============#
-            # All flow reaching the cutslope-side edge (column 0) is routed down the ditch, so the
-            # discharge at the ditch outlet is the sum of the discharge entering along its length.
-            ditch_Q = mg.at_node['surface_water__discharge'][mg.nodes[:, 0:ditch_cols]].max()   # [m^3/s]
-            ditch = calc_ditch_transport(ditch_Q, ditch_slope, ditch_n, ditch_grain_n,
-                                         ditch_tau_c, ditch_d50)
-            mass_ditch_capacity[i] += ditch["outflux_vol"]*rho_s*dt_frac*86400      # [kg]
-            ditch_discharge_max[i] = max(ditch_discharge_max[i], ditch_Q)
-            ditch_shear_max[i] = max(ditch_shear_max[i], ditch["shear_stress"])
+            # #==========Calculate channelized (ditch line) flow transport==============#
+            # # All flow reaching the cutslope-side edge (column 0) is routed down the ditch, so the
+            # # discharge at the ditch outlet is the sum of the discharge entering along its length.
+            # ditch_Q = mg.at_node['surface_water__discharge'][mg.nodes[:, 0:ditch_cols]].max()   # [m^3/s]
+            # ditch = calc_ditch_transport(ditch_Q, ditch_slope, ditch_n, ditch_grain_n,
+            #                              ditch_tau_c, ditch_d50)
+            # mass_ditch_capacity[i] += ditch["outflux_vol"]*rho_s*dt_frac*86400      # [kg]
+            # ditch_discharge_max[i] = max(ditch_discharge_max[i], ditch_Q)
+            # ditch_shear_max[i] = max(ditch_shear_max[i], ditch["shear_stress"])
 
             mg.at_node['shear_stress'] = oft.shear_stress
             road_shear = oft.shear_stress[full_road].flatten()
@@ -601,14 +606,15 @@ for i in range(0, run_duration): # daily time step
         dz_cum = z-z_ini_cum # calculate cumulative elevation change
         dz_arr_cum.append(sum(dz_cum[full_road.flatten()])) 
         
-        oft._Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, :]]/mg.at_node['active__mass_coarse'][mg.nodes[row, :]])
-        oft._t_plot.append((1-dt_day)*86400)
+        oft.Maf_plot.append(mg.at_node['active__mass_fines'][mg.nodes[row, 9:]]/mg.at_node['active__mass_coarse'][mg.nodes[row, 9:]])
+        oft.t_plot.append((1-dt_day)*86400)
         
         #==================================
         # FIGURES FOR GIF CREATION - 1ST GIF
         #==================================
         fig = plt.figure(figsize=(12,6))
-        mg.add_field('fine_frac', mg.at_node['active__depth_fines']/mg.at_node['active__depth_coarse'], at='node', units='m-', clobber=True)
+        fine_frac = [mg.at_node['active__depth_fines'][i]/mg.at_node['active__depth_coarse'][i] if mg.at_node['active__depth_coarse'][i] > 0 else 1 for i in range(len(mg.at_node['active__depth_coarse']))]
+        mg.add_field('fine_frac', fine_frac, at='node', units='m-', clobber=True)
         plt.subplot(141)
         im = imshow_grid(mg,'fine_frac', var_name='Fine fraction', var_units='-', 
                         plot_name='Fine fraction in\nactive layer, t = %i days' %(i+1),
@@ -821,6 +827,8 @@ road_elev_change_dz = np.divide(dz_arr,2)/(nrows*(ncols-ditch_cols)/2)
 cum_road_elev_change_dz = np.divide(dz_arr_cum,2)/(nrows*(ncols-ditch_cols)/2)
 
 cum_road_mass_change_oft = road_mass_change_oft.cumsum()
+
+cum_out_ditch = mass_ditch_outflow.cumsum()
 #%% 
 # GIF CREATION
 #==================================
@@ -952,37 +960,21 @@ print(
     )
 print(
     'Cumulative sediment load from cutslope side of road:', 
-    np.round((mass_ditch_inflow + mass_ditch_rut_outflow).sum(),2), 'kg' 
+    np.round((mass_ditch_outflow + mass_ditch_rut_outflow).sum(),2), 'kg' 
     )
 print(
-    'Cumulative sediment load from fillslope side of road:', 
-    np.round((mass_fillslope_inflow + mass_fillslope_rut_outflow).sum(),2), 'kg' 
+    'Cumulative sediment load from ditch side ruts:', 
+    np.round((mass_ditch_rut_outflow).sum(),2), 'kg' 
     )
 print(
-    'Cumulative sediment load from both ruts:', 
-    np.round((mass_fillslope_rut_outflow + mass_ditch_rut_outflow).sum(),2), 'kg' 
-    )
-print(
-    'Cumulative sediment load from both sides:', 
-    np.round((mass_fillslope_inflow + mass_ditch_inflow).sum(),2), 'kg' 
-    )
-print(
-    'Cumulative sediment load from full road:', 
-    np.round((total_road_mass).sum(),2), 'kg' 
+    'Cumulative sediment load from ditch:', 
+    np.round((mass_ditch_outflow).sum(),2), 'kg'
     )
 #%%
 # DITCH RESULTS
-d = np.argmax(ditch_discharge_max) #max discharge day
-peak = calc_ditch_transport(ditch_discharge_max[d], ditch_slope, ditch_n, ditch_grain_n,
-                            ditch_tau_c, ditch_d50)
-print(f"Day {d}: Q = {ditch_discharge_max[d]:.3e} m^3/s")
-print({k: float(f"{v:.4g}") for k, v in peak.items()})
-
-fig, ax = plt.subplots(3, 1, figsize=(8, 7), sharex=True)
-ax[0].plot(ditch_discharge_max); ax[0].set_ylabel("peak Q [m$^3$/s]")
-ax[1].plot(ditch_shear_max);     ax[1].set_ylabel("peak shear stress [Pa]")
-ax[1].axhline(ditch_tau_c, color="gray", ls="--", label="ditch tau_c"); ax[1].legend()
-ax[2].plot(mass_ditch_capacity); ax[2].set_ylabel("capacity [kg/day]"); ax[2].set_xlabel("Day")
+fig, ax = plt.subplots()
+ax.plot(-mass_ditch_outflow); ax.set_ylabel(r'$\Delta$ mass between time steps [$kg$]'); ax.set_xlabel("Day")
+ax.plot(np.zeros(len(range(0,run_duration))), '--', color='gray')
 plt.tight_layout(); plt.show()
 #%% 
 # DELTA MASS AND ELEV BTWN TIME STEPS
@@ -990,7 +982,7 @@ plt.tight_layout(); plt.show()
 fig, ax = plt.subplots(1,2, figsize=(9,4))
 
 # plot total mass change between time steps on the road
-ax[0].plot(range(0,run_duration), -road_mass_change_oft) # added porosity consideration
+ax[0].plot(range(0,run_duration), -(road_mass_change_oft)) # added porosity consideration
 ax[0].plot(range(0,run_duration), np.zeros(len(range(0,run_duration))), '--', color='gray')
 ax[0].set_xlabel('Day')
 ax[0].set_ylabel(r'$\Delta$ mass between time steps [$kg$]')
@@ -1010,6 +1002,12 @@ plt.show()
 #%% 
 # CUMULATIVE MASS AND ELEV CHANGE
 #==================================
+# DITCH RESULTS
+fig, ax = plt.subplots()
+ax.plot(-cum_out_ditch); ax.set_ylabel(r'Cumulative mass change - \nditch [$kg$]'); ax.set_xlabel("Day")
+ax.plot(np.zeros(len(range(0,run_duration))), '--', color='gray')
+plt.tight_layout(); plt.show()
+
 fig, ax = plt.subplots(1,2, figsize=(9,4))
 
 ax[0].plot(range(0,run_duration), -cum_road_mass_change_oft)
@@ -1125,8 +1123,8 @@ plt.show()
 # %%
 # NODE TRACKING PLOT
 #==================================  
-t = np.array(oft._t_plot).cumsum()/86400
-Maf_atnode = np.array(oft._Maf_plot)
+t = np.array(oft.t_plot).cumsum()/86400
+Maf_atnode = np.array(oft.Maf_plot)
 
 cmap=plt.get_cmap('viridis')
 norm = plt.Normalize(26, 28)
@@ -1166,7 +1164,3 @@ display(Image(filename=os.path.join(PROJECT_ROOT, "plots.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots_h.gif")))
 display(Image(filename=os.path.join(PROJECT_ROOT, "subplots_f.gif")))
-# %%
-ditch_nodes = mg.nodes[1:-1, 0:ditch_cols]
-print(np.nanmean(mg.at_node['active__depth_fines'][ditch_nodes] / mg.at_node['active__depth_coarse'][ditch_nodes]))
-# %%
